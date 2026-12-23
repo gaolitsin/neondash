@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#090d18">
+<title>NEON DASH</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;600;700;800&display=swap');
+:root{color-scheme:dark;--cyan:#51f6ff;--pink:#ff4fa3;--bg:#090d18}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 0%,#172747 0%,#090d18 58%);color:#f4f7ff;font-family:Inter,Arial,sans-serif;display:grid;place-items:center;padding:18px;overflow-x:hidden}
+.wrap{width:min(100%,520px)}header{text-align:center;margin-bottom:16px}
+.logo{font:900 clamp(30px,8vw,48px) Orbitron,sans-serif;letter-spacing:5px;color:#fff;text-shadow:0 0 12px #51f6ff99,0 0 28px #51f6ff55}
+.logo span{color:var(--cyan)}.sub{color:#91a3c4;font-size:11px;letter-spacing:4px;margin-top:5px}
+.panel{border:1px solid #31405e;background:linear-gradient(145deg,#141e33eF,#0c1323f5);border-radius:22px;padding:14px;box-shadow:0 24px 80px #0008,0 0 35px #51f6ff0b}
+.hud{display:flex;justify-content:space-between;align-items:center;padding:2px 5px 12px;gap:8px}
+.stat{min-width:0}.stat small{display:block;color:#8192b2;font-size:9px;letter-spacing:2px;font-weight:800}.stat strong{font:700 20px Orbitron,sans-serif}
+#best{color:#ffcf6e}.gamebox{position:relative;border-radius:14px;overflow:hidden;border:1px solid #354563;background:#080e1c}
+canvas{display:block;width:100%;height:auto;touch-action:none}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;background:#070d1bdc;backdrop-filter:blur(5px)}
+.overlay.hidden{display:none}.modal h1{font:900 clamp(24px,6vw,34px) Orbitron,sans-serif;margin:0 0 10px}.modal p{color:#a9b7d0;line-height:1.6;font-size:13px;margin:0 auto 20px;max-width:310px}
+button{border:0;border-radius:12px;padding:14px 24px;background:linear-gradient(100deg,#51f6ff,#7a9cff);color:#07111e;font-weight:900;letter-spacing:1px;cursor:pointer;box-shadow:0 0 25px #51f6ff44;font-size:12px}
+button:active{transform:scale(.97)}.hint{color:#8495b5;text-align:center;font-size:11px;line-height:1.7;margin:14px 5px 2px}.hint b{color:#d8e7ff}
+.mobile{display:none;justify-content:center;gap:18px;margin-top:12px}.mobile button{width:74px;height:56px;padding:0;font-size:20px;background:#1b2a43;color:#dffcff;border:1px solid #4a6888;box-shadow:none}
+@media(max-width:650px){.mobile{display:flex}.panel{padding:10px}.hud{padding-bottom:9px}.stat strong{font-size:17px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="logo">NEON<span>DASH</span></div><div class="sub">SOBREVIVA • COLETE • SUPERE SEU RECORDE</div></header>
+<main class="panel">
+  <div class="hud">
+    <div class="stat"><small>PONTUAÇÃO</small><strong id="score">0000</strong></div>
+    <div class="stat" style="text-align:center"><small>ENERGIA</small><strong id="lives">♥ ♥ ♥</strong></div>
+    <div class="stat" style="text-align:right"><small>RECORDE</small><strong id="best">0000</strong></div>
+  </div>
+  <div class="gamebox">
+    <canvas id="game" width="480" height="640" aria-label="Jogo Neon Dash"></canvas>
+    <div class="overlay" id="overlay">
+      <div class="modal"><h1 id="title">PRONTO?</h1><p id="message">Desvie dos obstáculos vermelhos e colete os cristais azuis. Quanto mais tempo sobreviver, mais rápido fica!</p><button id="start">COMEÇAR JOGO</button></div>
+    </div>
+  </div>
+  <div class="mobile"><button id="left" aria-label="Mover para esquerda">◀</button><button id="right" aria-label="Mover para direita">▶</button></div>
+  <div class="hint">Use <b>← →</b> ou <b>A / D</b> para mover • No celular, use os botões.<br>Desvie dos blocos vermelhos e pegue os cristais!</div>
+</main>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const W=480,H=640;
+let player,items,particles,score,lives,best,frame,speed,running,keys={},last=0,raf;
+best=Number(localStorage.getItem('neondash-best')||0);$('best').textContent=String(best).padStart(4,'0');
+function reset(){player={x:W/2,y:H-82,w:34,h:42,speed:6.4};items=[];particles=[];score=0;lives=3;frame=0;speed=3.2;running=true;last=0;updateHud();$('overlay').classList.add('hidden');cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}
+function updateHud(){$('score').textContent=String(score).padStart(4,'0');$('lives').textContent='♥ '.repeat(lives).trim()||'—'}
+function spawn(){let crystal=Math.random()<.28;let size=crystal?17:28+Math.random()*17;items.push({x:25+Math.random()*(W-50),y:-35,size,crystal,vy:speed*(.85+Math.random()*.45),rot:Math.random()*6.28})}
+function burst(x,y,color){for(let i=0;i<12;i++)particles.push({x,y,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5,life:24,color})}
+function rounded(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function drawBackground(){ctx.fillStyle='#080f20';ctx.fillRect(0,0,W,H);let offset=(frame*speed*.65)%40;ctx.strokeStyle='#182844';ctx.lineWidth=1;for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}for(let y=-40+offset;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}ctx.fillStyle='#51f6ff';for(let i=0;i<32;i++){let x=(i*97)%W,y=(i*173+frame*.5)%H;ctx.globalAlpha=.25+((i%3)*.15);ctx.fillRect(x,y,2,2)}ctx.globalAlpha=1}
+function drawPlayer(){ctx.save();ctx.translate(player.x,player.y);ctx.shadowBlur=22;ctx.shadowColor='#51f6ff';ctx.fillStyle='#51f6ff';rounded(-player.w/2,-player.h/2,player.w,player.h,9);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#10243a';rounded(-10,-10,20,18,5);ctx.fill();ctx.fillStyle='#dfffff';ctx.fillRect(-7,-6,14,4);ctx.fillStyle='#fff';ctx.fillRect(-4,14,8,5);ctx.restore()}
+function drawItem(o){ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.rot);if(o.crystal){ctx.shadowBlur=22;ctx.shadowColor='#51f6ff';ctx.fillStyle='#51f6ff';ctx.beginPath();ctx.moveTo(0,-o.size);ctx.lineTo(o.size*.65,0);ctx.lineTo(0,o.size);ctx.lineTo(-o.size*.65,0);ctx.closePath();ctx.fill();ctx.fillStyle='#e7ffff';ctx.fillRect(-2,-o.size*.55,4,o.size*.5)}else{ctx.shadowBlur=18;ctx.shadowColor='#ff4f68';ctx.fillStyle='#ff4f68';rounded(-o.size/2,-o.size/2,o.size,o.size,5);ctx.fill();ctx.strokeStyle='#ffd2dc';ctx.lineWidth=2;ctx.stroke()}ctx.restore()}
+function loop(t){if(!running)return;let dt=Math.min((t-last)/16.67||1,2);last=t;frame+=dt;speed=3.2+Math.min(score/220,5);
+if(keys.ArrowLeft||keys.a||keys.A)player.x-=player.speed*dt;if(keys.ArrowRight||keys.d||keys.D)player.x+=player.speed*dt;player.x=Math.max(22,Math.min(W-22,player.x));
+if(frame%Math.max(15,Math.floor(43-speed*2))<dt)spawn();
+drawBackground();
+for(let i=items.length-1;i>=0;i--){let o=items[i];o.y+=o.vy*dt;o.rot+=.025*dt;drawItem(o);let hit=Math.abs(o.x-player.x)<(o.size/2+player.w/2-4)&&Math.abs(o.y-player.y)<(o.size/2+player.h/2-4);if(hit){if(o.crystal){score+=10;burst(o.x,o.y,'#51f6ff')}else{lives--;burst(o.x,o.y,'#ff4f68')}items.splice(i,1);updateHud();if(lives<=0){endGame();return}}else if(o.y>H+40)items.splice(i,1)}
+drawPlayer();for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life-=dt;ctx.globalAlpha=Math.max(0,p.life/24);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,4,4);ctx.globalAlpha=1;if(p.life<=0)particles.splice(i,1)}
+if(frame%6<dt){score++;updateHud()}raf=requestAnimationFrame(loop)}
+function endGame(){running=false;if(score>best){best=score;localStorage.setItem('neondash-best',best);$('best').textContent=String(best).padStart(4,'0')}$('title').textContent='FIM DE JOGO';$('message').textContent=`Sua pontuação: ${score}. ${score>=best?'Novo recorde!':'Tente superar seu recorde de '+best+' pontos.'}`;$('start').textContent='JOGAR NOVAMENTE';$('overlay').classList.remove('hidden')}
+$('start').addEventListener('click',reset);
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key]=true;if(!running&&e.key==='Enter')reset()});
+window.addEventListener('keyup',e=>keys[e.key]=false);
+function hold(id,key){let b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[key]=false))}
+hold('left','ArrowLeft');hold('right','ArrowRight');
+let touchX=null;canvas.addEventListener('touchstart',e=>{touchX=e.touches[0].clientX},{passive:true});canvas.addEventListener('touchmove',e=>{if(touchX===null)return;let x=e.touches[0].clientX,delta=x-touchX;player.x=Math.max(22,Math.min(W-22,player.x+delta*1.2));touchX=x},{passive:true});canvas.addEventListener('touchend',()=>touchX=null);
+drawBackground();player={x:W/2,y:H-82,w:34,h:42};drawPlayer();
+})();
+</script>
+</body>
+</html>
